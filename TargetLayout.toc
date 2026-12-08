@@ -4,7 +4,7 @@
 ## Notes: Target of target to the right of the target frame, cast bar right below it.
 ## Notes-ruRU: Цель цели справа от рамки цели, полоска каста сразу под ней.
 ## Author: bachkovsky
-## Version: 1.1.0
+## Version: 1.1.1
 ## SavedVariables: TargetLayoutDB
 
 TargetLayout.lua

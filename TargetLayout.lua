@@ -4,6 +4,8 @@
 -- Баффы и дебаффы над рамкой включаются штатно: режим редактирования,
 -- рамка цели, «Положительные эффекты сверху». Контейнер аур защищён,
 -- аддон его не трогает.
+-- Режим настройки: /tlay move — появляются две цветные области, их можно
+-- перетащить мышью; повторная команда или правый щелчок закрывает режим.
 
 local PREFIX = "|cff66ccffTarget Layout:|r "
 
@@ -76,7 +78,7 @@ local MOVERS = {
 }
 local movers = {}
 local unlocked = false
-local ApplyAll
+local ApplyAll, SetUnlocked
 
 local function AnchorMover(key)
     local m = movers[key]
@@ -133,8 +135,10 @@ local function CreateMover(key)
     m:SetScript("OnDragStart", function(self) self:StartMoving() end)
     m:SetScript("OnDragStop", function(self)
         self:StopMovingOrSizing()
-        local x, y = MoverOffsets(key, self)
-        if x then
+        -- pcall: если игра когда-нибудь отдаст координаты скрытыми значениями,
+        -- арифметика с ними даст ошибку; тогда просто оставляем прежнее место.
+        local ok, x, y = pcall(MoverOffsets, key, self)
+        if ok and x then
             db[key .. "X"], db[key .. "Y"] = x, y
         end
         AnchorMover(key)
@@ -143,11 +147,14 @@ local function CreateMover(key)
             Say("цель цели передвинется после боя.")
         end
     end)
+    m:SetScript("OnMouseUp", function(_, button)
+        if button == "RightButton" then SetUnlocked(false) end
+    end)
     m:Hide()
     return m
 end
 
-local function SetUnlocked(on)
+function SetUnlocked(on)
     unlocked = on and true or false
     for key in pairs(MOVERS) do
         if unlocked then
@@ -156,6 +163,17 @@ local function SetUnlocked(on)
             movers[key]:Show()
         elseif movers[key] then
             movers[key]:Hide()
+        end
+    end
+    if unlocked then
+        Say("режим настройки включён. Перетащите зелёную область (цель цели) и оранжевую (каст цели) левой кнопкой. Закрыть: правый щелчок по области или /tlay move.")
+        if not TargetFrame.buffsOnTop then
+            print("  Ауры цели сейчас снизу: пока под рамкой есть ауры, игра сама держит полоску каста под ними. Включите «Положительные эффекты сверху» в режиме редактирования.")
+        end
+    else
+        Say("режим настройки выключен, положение сохранено: цель цели " .. db.totX .. " " .. db.totY .. ", каст " .. db.castX .. " " .. db.castY .. ".")
+        if totPending then
+            Say("цель цели передвинется после боя.")
         end
     end
 end
@@ -217,16 +235,8 @@ SlashCmdList["TARGETLAYOUT"] = function(msg)
     if not db then return end
     local cmd, a, b = strsplit(" ", strtrim(msg or ""):lower())
     local x, y = tonumber(a), tonumber(b)
-    if cmd == "move" or cmd == "unlock" or cmd == "lock" then
-        SetUnlocked(cmd == "unlock" or (cmd == "move" and not unlocked))
-        if unlocked then
-            Say("режим настройки включён. Перетащите зелёную область (цель цели) и оранжевую (каст цели). Закончить: /tlay move.")
-            if not TargetFrame.buffsOnTop then
-                print("  Ауры цели сейчас снизу: пока под рамкой есть ауры, игра сама держит полоску каста под ними.")
-            end
-        else
-            Say("режим настройки выключен, положение сохранено: цель цели " .. db.totX .. " " .. db.totY .. ", каст " .. db.castX .. " " .. db.castY .. ".")
-        end
+    if cmd == "move" or cmd == "config" or cmd == "unlock" or cmd == "lock" then
+        SetUnlocked(cmd == "unlock" or (cmd ~= "lock" and not unlocked))
         return
     elseif cmd == "reset" then
         for k, v in pairs(DEFAULTS) do db[k] = v end
